@@ -588,12 +588,17 @@ test("canonicalUrl substitutes cached canonical HTML back to request URL", async
 });
 
 test("fresh responses with error or redirect markers are not written", async () => {
+  const redirectHtml =
+    '<html><head><meta http-equiv="refresh" content="0;url=/veitingar"></head></html>';
   const testCases = [
     { desc: "error", response: { body: validHtml, statusCode: 200, error: true } },
     {
       desc: "redirected",
       response: { body: validHtml, statusCode: 200, redirected: true },
     },
+    { desc: "301", response: { body: redirectHtml, statusCode: 301 } },
+    { desc: "302", response: { body: redirectHtml, statusCode: 302 } },
+    { desc: "404", response: { body: validHtml, statusCode: 404 } },
   ];
 
   for (const { response } of testCases) {
@@ -605,4 +610,28 @@ test("fresh responses with error or redirect markers are not written", async () 
 
     assert.equal(operations.some((op) => op.action === "write"), false);
   }
+});
+
+test("HTTP 200 HTML is written and HTTP 301 is not", async () => {
+  const redirectHtml =
+    '<html><head><meta http-equiv="refresh" content="0;url=/veitingar"></head></html>';
+
+  const { deps: okDeps, operations: okOps } = createDeps();
+  const okCtx = { event: createEvent("/veitingar/bitinn"), response: undefined };
+  await handleRenderBefore(okCtx, okDeps);
+  await handleRenderResponse({ body: validHtml, statusCode: 200 }, okCtx, okDeps);
+  assert.equal(okOps.filter((op) => op.action === "write").length, 1);
+
+  const { deps: redirectDeps, operations: redirectOps } = createDeps();
+  const redirectCtx = {
+    event: createEvent("/veitingar/missing-slug"),
+    response: undefined,
+  };
+  await handleRenderBefore(redirectCtx, redirectDeps);
+  await handleRenderResponse(
+    { body: redirectHtml, statusCode: 301 },
+    redirectCtx,
+    redirectDeps
+  );
+  assert.equal(redirectOps.filter((op) => op.action === "write").length, 0);
 });
